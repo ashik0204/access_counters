@@ -129,7 +129,7 @@ void uvm_perf_module_init(const char *name, uvm_perf_module_type_t type,
                           uvm_perf_module_t *module)
 {
     size_t i;
-
+	printk(KERN_INFO "ASHIK: perf module init\n");
     UVM_ASSERT(callbacks);
     UVM_ASSERT(module);
     UVM_ASSERT(callback_count <= UVM_PERF_EVENT_COUNT);

@@ -239,7 +239,7 @@ NV_STATUS uvm_va_space_create(struct address_space *mapping, uvm_va_space_t **va
 
     uvm_down_write_mmap_lock(current->mm);
     uvm_va_space_down_write(va_space);
-
+	printk(KERN_INFO "ASHIK: IN VA SPACE CREATION\n");
     va_space->va_block_context = uvm_va_block_context_alloc(NULL);
     if (!va_space->va_block_context) {
         status = NV_ERR_NO_MEMORY;
@@ -249,15 +249,37 @@ NV_STATUS uvm_va_space_create(struct address_space *mapping, uvm_va_space_t **va
     status = uvm_perf_init_va_space_events(va_space, &va_space->perf_events);
     if (status != NV_OK)
         goto fail;
-
+    printk(KERN_INFO "ASHIK: Before perf heuristics\n");
     status = uvm_perf_heuristics_load(va_space);
     if (status != NV_OK)
         goto fail;
+    printk(KERN_INFO "ASHIK: After perf heuristics\n");
 
     status = uvm_gpu_init_va_space(va_space);
     if (status != NV_OK)
         goto fail;
+    printk(KERN_INFO "ASHIK: After INIT VA SPACE\n");
+    printk(KERN_INFO "ASHIK: checking GPUs\n");
+/*
+for_each_gpu_id(gpu_id) {
+    printk(KERN_INFO "ASHIK: found GPU id %u\n",
+           uvm_id_gpu_index(gpu_id));
+}
 
+uvm_gpu_t *gpu;
+for_each_gpu_id(gpu_id) {
+    gpu = uvm_gpu_get(gpu_id);
+    if (!gpu)
+        continue;
+
+    if (gpu->parent->access_counters_supported) {
+        printk(KERN_INFO "ASHIK: enabling access counters for GPU %u\n",
+               uvm_id_gpu_index(gpu->id));
+
+        uvm_gpu_access_counters_enable(gpu, va_space);
+    }
+}
+*/
     UVM_ASSERT(va_space_check_processors_masks(va_space));
 
     va_space->initialization_flags = flags;
@@ -1719,6 +1741,14 @@ NV_STATUS uvm_va_space_register_gpu_va_space(uvm_va_space_t *va_space,
         goto error_unlock;
 
     add_gpu_va_space(gpu_va_space);
+/* ASHIK: enable access counters */
+if (gpu->parent->access_counters_supported) {
+    printk(KERN_INFO "ASHIK: enabling access counters for GPU %u\n",
+           uvm_id_gpu_index(gpu->id));
+
+    uvm_gpu_access_counters_enable(gpu, va_space);
+    printk(KERN_INFO "ASHIK: counters_supported=%d\n", gpu->parent->access_counters_supported);
+}
 
     // Tell the VA ranges that they can map this GPU, if they need to.
     //
@@ -1737,6 +1767,14 @@ NV_STATUS uvm_va_space_register_gpu_va_space(uvm_va_space_t *va_space,
     uvm_va_space_mm_or_current_release(va_space, mm);
     uvm_gpu_release(gpu);
 
+    uvm_gpu_t *gpu1 = uvm_va_space_get_gpu_by_uuid(va_space, gpu_uuid);
+
+if (gpu1 && gpu1->parent->access_counters_supported) {
+    printk(KERN_INFO "ASHIK: enabling access counters for GPU %u\n",
+           uvm_id_gpu_index(gpu1->id));
+
+    uvm_gpu_access_counters_enable(gpu1, va_space);
+}
     return NV_OK;
 
 error:

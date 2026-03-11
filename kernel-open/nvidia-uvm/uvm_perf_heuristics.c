@@ -72,8 +72,10 @@ NV_STATUS uvm_perf_heuristics_load(uvm_va_space_t *va_space)
     NV_STATUS status;
 
     status = uvm_perf_thrashing_load(va_space);
+    status = NV_OK;
     if (status != NV_OK)
         return status;
+    printk(KERN_INFO "ASHIK: I UVM PERF ACCESS COUNTERS\n");
     status = uvm_perf_access_counters_load(va_space);
     if (status != NV_OK)
         return status;

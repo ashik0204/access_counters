@@ -1469,7 +1469,8 @@ static NV_STATUS init_parent_gpu(uvm_parent_gpu_t *parent_gpu,
     parent_gpu->egm.local_peer_id = gpu_info->egmPeerId;
     parent_gpu->egm.base_address = gpu_info->egmBaseAddr;
     parent_gpu->access_counters_supported = (gpu_info->accessCntrBufferCount != 0);
-
+    printk(KERN_INFO "ASHIK: access counters supported = %d\n", parent_gpu->access_counters_supported);
+    printk(KERN_INFO "ASHIK: access counter buffer count = %u\n", gpu_info->accessCntrBufferCount);
     status = uvm_rm_locked_call(nvUvmInterfaceGetFbInfo(parent_gpu->rm_device, &fb_info));
     if (status != NV_OK)
         return status;
@@ -2053,6 +2054,7 @@ static void uvm_param_conf(void)
 
 NV_STATUS uvm_gpu_init(void)
 {
+	printk(KERN_INFO "ASHIK: access_counters_supported\n");
     NV_STATUS status;
 
     uvm_param_conf();
@@ -3756,6 +3758,7 @@ NV_STATUS uvm_parent_gpu_access_counter_entry_to_va_space(uvm_parent_gpu_t *pare
                                                           uvm_va_space_t **out_va_space,
                                                           uvm_gpu_t **out_gpu)
 {
+	printk(KERN_INFO "ASHIK: uvm parent gpu access counter entry to va space called");
     uvm_user_channel_t *user_channel;
     uvm_gpu_va_space_t *gpu_va_space;
     NV_STATUS status = NV_OK;

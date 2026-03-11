@@ -41,7 +41,7 @@
 #define UVM_PERF_ACCESS_COUNTER_GRANULARITY         UVM_ACCESS_COUNTER_GRANULARITY_2M
 #define UVM_PERF_ACCESS_COUNTER_THRESHOLD_MIN       1
 #define UVM_PERF_ACCESS_COUNTER_THRESHOLD_MAX       ((1 << 16) - 1)
-#define UVM_PERF_ACCESS_COUNTER_THRESHOLD_DEFAULT   256
+#define UVM_PERF_ACCESS_COUNTER_THRESHOLD_DEFAULT   1
 
 #define UVM_ACCESS_COUNTER_ACTION_BATCH_CLEAR       0x1
 #define UVM_ACCESS_COUNTER_ACTION_TARGETED_CLEAR    0x2
@@ -66,7 +66,7 @@ typedef struct
 } va_space_access_counters_info_t;
 
 // Enable/disable access-counter-guided migrations
-static int uvm_perf_access_counter_migration_enable = -1;
+static int uvm_perf_access_counter_migration_enable = 1;
 
 // Number of entries that are fetched from the GPU access counter notification
 // buffer and serviced in batch
@@ -521,8 +521,10 @@ void uvm_parent_gpu_deinit_access_counters(uvm_parent_gpu_t *parent_gpu, NvU32 n
 
 bool uvm_parent_gpu_access_counters_required(const uvm_parent_gpu_t *parent_gpu)
 {
-    if (!parent_gpu->access_counters_supported)
-        return false;
+    if (!parent_gpu->access_counters_supported) {
+        	printk(KERN_INFO "ASHIK: parent_gpu->access_counters not supported\n");
+	    return false;
+	}
 
     if (parent_gpu->rm_info.isSimulated)
         return true;
@@ -604,6 +606,7 @@ static NV_STATUS gpu_access_counters_enable(uvm_gpu_t *gpu,
                                             uvm_access_counter_buffer_t *access_counters,
                                             const UvmGpuAccessCntrConfig *config)
 {
+	printk(KERN_INFO "ASHIK: Inside access counters enable\n");
     NvU32 notif_buf_index = access_counters->index;
 
     UVM_ASSERT(gpu->parent->access_counters_supported);
@@ -615,7 +618,7 @@ static NV_STATUS gpu_access_counters_enable(uvm_gpu_t *gpu,
     // and those are protected by the access counters ISR lock.
     if (gpu->parent->isr.access_counters[notif_buf_index].handling_ref_count == 0) {
         NV_STATUS status = access_counters_take_ownership(gpu, notif_buf_index, config);
-
+	printk(KERN_INFO "NV STATUS = %d, NV_OK = %d\n", status, NV_OK);
         if (status != NV_OK)
             return status;
     }
@@ -650,19 +653,20 @@ NV_STATUS uvm_gpu_access_counters_enable(uvm_gpu_t *gpu, uvm_va_space_t *va_spac
     UVM_ASSERT(gpu->parent->access_counters_supported);
 
     uvm_mutex_lock(&gpu->parent->access_counters.enablement_lock);
-
+uvm_access_counter_buffer_t *access_counters = parent_gpu_access_counter_buffer_get(gpu->parent,0);
     if (uvm_parent_processor_mask_test(&va_space->access_counters_enabled_processors, gpu->parent->id)) {
-        status = NV_OK;
+        printk(KERN_INFO "ASHIK: ALREADY ENABLED RA\n");
+	    status = NV_OK;
     }
     else {
         for (notif_buf_index = 0; notif_buf_index < gpu->parent->rm_info.accessCntrBufferCount; notif_buf_index++) {
-            uvm_access_counter_buffer_t *access_counters = parent_gpu_access_counter_buffer_get(gpu->parent,
-                                                                                                notif_buf_index);
 
             uvm_access_counters_isr_lock(access_counters);
 
             status = gpu_access_counters_enable(gpu, access_counters, &g_default_config);
+printk(KERN_INFO "ASHIK: buffer %u enabled\n", notif_buf_index);
 
+printk(KERN_INFO "ASHIK: cached_get=%u cached_put=%u\n", access_counters->cached_get, access_counters->cached_put);
             // If this is the first reference taken on access counters, dropping
             // the ISR lock will enable interrupts.
             uvm_access_counters_isr_unlock(access_counters);
@@ -675,6 +679,14 @@ NV_STATUS uvm_gpu_access_counters_enable(uvm_gpu_t *gpu, uvm_va_space_t *va_spac
         // modified to protect from concurrent enablement of access counters in
         // another GPU.
         uvm_parent_processor_mask_set_atomic(&va_space->access_counters_enabled_processors, gpu->parent->id);
+    	
+for (int i = 0; i < 50; i++) {
+    printk(KERN_INFO "ASHIK POLL: get=%u put=%u\n",
+           access_counters->cached_get,
+           access_counters->cached_put);
+
+    msleep(100);
+}
     }
 
     uvm_mutex_unlock(&gpu->parent->access_counters.enablement_lock);
@@ -908,6 +920,7 @@ typedef enum
 static NvU32 fetch_access_counter_buffer_entries(uvm_access_counter_buffer_t *access_counters,
                                                  notification_fetch_mode_t fetch_mode)
 {
+    printk("ASHIK: CUSTOM UVM MODULE LOADED RAAAAA\n");
     uvm_parent_gpu_t *parent_gpu = access_counters->parent_gpu;
     NvU32 notif_buf_index = access_counters->index;
     uvm_access_counter_service_batch_context_t *batch_context = &access_counters->batch_service_context;
@@ -917,7 +930,6 @@ static NvU32 fetch_access_counter_buffer_entries(uvm_access_counter_buffer_t *ac
     uvm_access_counter_buffer_entry_t *notification_cache;
     uvm_spin_loop_t spin;
     NvU32 last_instance_ptr_idx = 0;
-
     UVM_ASSERT(uvm_sem_is_locked(&parent_gpu->isr.access_counters[notif_buf_index].service_lock));
 
     notification_cache = batch_context->notification_cache;
@@ -963,7 +975,9 @@ static NvU32 fetch_access_counter_buffer_entries(uvm_access_counter_buffer_t *ac
 
         // Got valid bit set. Let's cache.
         parent_gpu->access_counter_buffer_hal->parse_entry(access_counters, get, current_entry);
-
+	
+	
+	printk(KERN_INFO "UVM ACCESS COUNTER: addr=%llx gpu=%d\n", current_entry->address, uvm_id_value(current_entry->gpu->id));
         batch_context->notifications[batch_context->num_notifications++] = current_entry;
 
         if (batch_context->is_single_instance_ptr) {
@@ -1431,6 +1445,7 @@ static NV_STATUS service_notifications_in_block(uvm_gpu_va_space_t *gpu_va_space
     for (i = index; i < batch_context->num_notifications; i++) {
         uvm_access_counter_buffer_entry_t *current_entry = notifications[i];
         NvU64 address = current_entry->address;
+	printk(KERN_INFO "UVM ACCESS BLOCK: address=%llx\n", current_entry->address);
 
         if (current_entry->va_space != va_space || current_entry->gpu != gpu || address > va_block->end)
             break;
@@ -1764,6 +1779,7 @@ static NV_STATUS service_notifications(uvm_access_counter_buffer_t *access_count
 
 void uvm_service_access_counters(uvm_access_counter_buffer_t *access_counters)
 {
+	printk(KERN_INFO "ASHIK: access counter service called\n");
     NV_STATUS status = NV_OK;
     uvm_access_counter_service_batch_context_t *batch_context;
 
@@ -1835,8 +1851,10 @@ NV_STATUS uvm_api_clear_all_access_counters(UVM_CLEAR_ALL_ACCESS_COUNTERS_PARAMS
     for_each_gpu_in_mask(gpu, retained_gpus) {
         uvm_access_counter_buffer_t *access_counters;
 
-        if (!gpu->parent->access_counters_supported)
+        if (!gpu->parent->access_counters_supported) {
+		printk(KERN_INFO "ASHIK: access counters not supported 4\n");
             continue;
+	}
 
         // clear_all affects all the notification buffers, we issue it for
         // the notif_buf_index 0.
@@ -1892,7 +1910,7 @@ NV_STATUS uvm_access_counters_init(void)
 {
     NV_STATUS status = NV_OK;
     NvU64 granularity_bytes = 0;
-
+	printk(KERN_INFO "ASHIK: g default config threshold = %d, g default config migration enable= idk\n", g_default_config.threshold);
     if (uvm_perf_access_counter_threshold < UVM_PERF_ACCESS_COUNTER_THRESHOLD_MIN) {
         g_default_config.threshold = UVM_PERF_ACCESS_COUNTER_THRESHOLD_MIN;
         UVM_INFO_PRINT("Value %u too small for uvm_perf_access_counter_threshold, using %u instead\n",
@@ -2091,6 +2109,7 @@ NV_STATUS uvm_test_reconfigure_access_counters(UVM_TEST_RECONFIGURE_ACCESS_COUNT
 
     if (!gpu->parent->access_counters_supported) {
         status = NV_ERR_NOT_SUPPORTED;
+	printk(KERN_INFO "ASHIK: access counters not supported 5\n");
         goto exit_release_gpu;
     }
 
@@ -2144,6 +2163,7 @@ NV_STATUS uvm_test_reset_access_counters(UVM_TEST_RESET_ACCESS_COUNTERS_PARAMS *
 
     if (!gpu->parent->access_counters_supported) {
         status = NV_ERR_NOT_SUPPORTED;
+	printk(KERN_INFO "ASHIK: access counters not supported\n");
         goto exit_release_gpu;
     }
 
@@ -2205,8 +2225,10 @@ void uvm_parent_gpu_access_counters_set_ignore(uvm_parent_gpu_t *parent_gpu, boo
     bool change_intr_state = false;
     NvU32 notif_buf_index;
 
-    if (!parent_gpu->access_counters_supported)
+    if (!parent_gpu->access_counters_supported) {
+	    printk(KERN_INFO "ASHIK: parent gpu access counters not supported 2\n");
         return;
+	}
 
     for (notif_buf_index = 0; notif_buf_index < parent_gpu->rm_info.accessCntrBufferCount; notif_buf_index++) {
         uvm_access_counter_buffer_t *access_counters = parent_gpu_access_counter_buffer_get(parent_gpu,
@@ -2276,6 +2298,7 @@ NV_STATUS uvm_test_query_access_counters(UVM_TEST_QUERY_ACCESS_COUNTERS_PARAMS *
 
     if (!gpu->parent->access_counters_supported) {
         status = NV_ERR_NOT_SUPPORTED;
+	printk(KERN_INFO "ASHIK: gpu parent access counters not supported 3\n");
         goto exit_release_gpu;
     }
 

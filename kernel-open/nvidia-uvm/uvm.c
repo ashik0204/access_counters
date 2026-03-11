@@ -1208,7 +1208,8 @@ error:
 
 static int __init uvm_init_entry(void)
 {
-   UVM_ENTRY_RET(uvm_init());
+   	printk("CUSTOM MODULE INITIALIZED\n");
+	UVM_ENTRY_RET(uvm_init());
 }
 
 static void uvm_exit(void)
